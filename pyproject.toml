@@ -1,0 +1,47 @@
+[project]
+name = "image-processing"
+version = "0.1.0"
+description = "RAW image processing utilities"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.5.5",
+    "scipy>=1.18.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "N",   # pep8-naming
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "SIM", # flake8-simplify
+    "D",   # pydocstyle
+]
+ignore = [
+    "D1",   # docstring は必要に応じて書くため、欠落は許容
+    "D400", # 日本語の句点「。」を許容
+    "D415", # 同上
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.format]
+quote-style = "double"
+docstring-code-format = true
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+]
