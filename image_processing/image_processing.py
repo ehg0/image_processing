@@ -113,7 +113,7 @@ def split_channels(
         elif cfa_str == "bggr":
             cfa_pattern = np.array([["b", "gb"], ["gr", "r"]])
         elif cfa_str == "gbrg":
-            cfa_pattern = np.array([["g", "b"], ["r", "gr"]])
+            cfa_pattern = np.array([["gb", "b"], ["r", "gr"]])
         else:
             raise ValueError(f"未対応のCFA文字列パターンです: {cfa}")
     else:
@@ -220,7 +220,7 @@ def merge_channels(
         elif cfa_str == "bggr":
             cfa_pattern = np.array([["b", "gb"], ["gr", "r"]])
         elif cfa_str == "gbrg":
-            cfa_pattern = np.array([["g", "b"], ["r", "gr"]])
+            cfa_pattern = np.array([["gb", "b"], ["r", "gr"]])
         else:
             raise ValueError(f"未対応のCFA文字列パターンです: {cfa}")
     else:
@@ -254,7 +254,10 @@ def merge_channels(
 
         # マスク画像を単純加算（各画素で排他的に値が存在するため np.bitwise_or や + でOK）
         for img in ch_dict.values():
-            raw_img |= img if np.issubdtype(target_dtype, np.integer) else raw_img + img
+            if np.issubdtype(target_dtype, np.integer):
+                raw_img |= img
+            else:
+                raw_img += img
 
         return raw_img
 
@@ -380,7 +383,7 @@ def demosic(img: np.array, cfa: str = "rggb", is_debug: bool = True) -> dict:
         return img, None, None
 
 
-def _detect_direction(img: np.array, addr: tuple[int, int]) -> float:
+def _detect_direction(img: np.array, addr: tuple[int, int]) -> dict:
     # dir_result
     # h : 0
     # na : 127
@@ -414,7 +417,7 @@ def wb(img: np.ndarray, wb_gain: np.ndarray = None, roi: list | np.ndarray = Non
 
     Returns:
         img (ndarray): ホワイトバランス補正後の画像（float32）
-        wb_gain (ndarray): シェーディング補正 ゲインマップ（float）
+        wb_gain (ndarray): ホワイトバランスゲイン（R, G, B）
     """
     if img.ndim == 2:
         img_dict = _split_channels(img.astype(np.float32), cfa=cfa)
@@ -423,7 +426,7 @@ def wb(img: np.ndarray, wb_gain: np.ndarray = None, roi: list | np.ndarray = Non
             _img_g = (img_dict["gr"] + img_dict["gb"]) / 2
             _img_b = img_dict["b"]
 
-            roi_half = np.asarray(roi) // 2
+            roi_half = None if roi is None else np.asarray(roi) // 2
             wb_gain = _calc_wb_gain(_img_r, _img_g, _img_b, roi_half)
 
         img_r = wb_gain[0] * img_dict["r"]
@@ -482,7 +485,7 @@ def _calc_roi_mean(img: np.ndarray, roi: list | np.ndarray) -> np.floating:
 
 
 def color_matrix(img: np.array, ccm: np.array) -> np.ndarray:
-    img[img < 0] = 0
+    img = np.clip(img, 0, None)  # 入力配列を書き換えないようにコピーしてクリップ
     img_r = ccm[0, 0] * img[:, :, 0] + ccm[0, 1] * img[:, :, 1] + ccm[0, 2] * img[:, :, 2]  # R
     img_g = ccm[1, 0] * img[:, :, 0] + ccm[1, 1] * img[:, :, 1] + ccm[1, 2] * img[:, :, 2]  # G
     img_b = ccm[2, 0] * img[:, :, 0] + ccm[2, 1] * img[:, :, 1] + ccm[2, 2] * img[:, :, 2]  # B
@@ -581,7 +584,7 @@ def calib_color_shading(
     img_lpf_g = _lpf_from_knots(img_g, grid_cols, grid_rows, win_w // 2, win_h // 2, stat_type, method)
     img_lpf_b = _lpf_from_knots(img_dict["b"], grid_cols, grid_rows, win_w // 2, win_h // 2, stat_type, method)
 
-    peak_x, peak_y = np.unravel_index(np.argmax(img_lpf_g), img_lpf_g.shape)
+    peak_y, peak_x = np.unravel_index(np.argmax(img_lpf_g), img_lpf_g.shape)
     img_gain_r = img_lpf_g / img_lpf_r * (img_lpf_r[peak_y, peak_x] / img_lpf_g[peak_y, peak_x])
     img_gain_b = img_lpf_g / img_lpf_b * (img_lpf_b[peak_y, peak_x] / img_lpf_g[peak_y, peak_x])
 
