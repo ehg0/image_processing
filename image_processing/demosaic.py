@@ -12,8 +12,12 @@
     → ④ 色差 (C - L) の方向補間 → ⑤ 偽色抑制。X (IR) は RGB とは独立に補間して出力する。
 """
 
+from typing import cast
+
 import numpy as np
 from scipy.ndimage import convolve, convolve1d, median_filter
+
+from image_processing.image_processing import split_channels
 
 _CH = "rgbx"
 
@@ -77,13 +81,15 @@ def demosaic(
     img = np.asarray(raw, dtype=np.float64)
     if img.ndim != 2:
         raise ValueError(f"raw は 2 次元配列で指定してください: {img.shape}")
-    m = _masks(img.shape, pat)
+    m = _masks(img, pat)
 
     if phase_gain is not None:
         g = np.asarray(phase_gain, dtype=np.float64)
         if g.shape != pat.shape:
             raise ValueError(f"phase_gain の形状 {g.shape} が CFA 周期 {pat.shape} と一致しません。")
-        img = img * _tile(g, img.shape)
+        # subpix マスクは周期内の位置 (y, x) の行順に並ぶので、g.ravel() と順序が一致する
+        mk = _masks(img, pat, subpix=True)
+        img = img * sum(gi * mi for gi, mi in zip(g.ravel(), mk.values(), strict=True))
 
     if _is_bayer(pat):
         return _menon(img, m, refine), None
@@ -109,15 +115,9 @@ def demosaic(
 # ---------------------------------------------------------------------------
 # 共通ヘルパー
 # ---------------------------------------------------------------------------
-def _tile(p: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
-    h, w = shape
-    ph, pw = p.shape
-    return np.tile(p, (-(-h // ph), -(-w // pw)))[:h, :w]
-
-
-def _masks(shape: tuple[int, int], pat: np.ndarray) -> dict[str, np.ndarray]:
-    t = _tile(pat, shape)
-    return {c: t == c for c in _CH if (pat == c).any()}
+def _masks(img: np.ndarray, pat: np.ndarray, subpix: bool = False) -> dict[str, np.ndarray]:
+    """split_channels で色 (subpix=True なら周期内の位置) ごとの bool マスクを得る。"""
+    return cast(dict[str, np.ndarray], split_channels(img, pat, full_size=True, subpix=subpix, as_mask=True))
 
 
 def _is_bayer(pat: np.ndarray) -> bool:
