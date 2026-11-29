@@ -76,6 +76,7 @@ def split_channels(
     full_size: bool = False,
     subpix: bool = False,
     to_array: bool = False,
+    as_mask: bool = False,
 ) -> dict[str, np.ndarray | list[np.ndarray]] | tuple[np.ndarray, list[str]]:
     """RAW画像からCFAパターンに基づいてチャンネルを分離抽出する。
 
@@ -95,6 +96,9 @@ def split_channels(
         to_array (bool, optional): True の場合、辞書ではなく (C, H, W) の 3D NumPy 配列と
             チャンネル名リストのタプル (array, channel_names) を返す。
             デフォルトは False。
+        as_mask (bool, optional): full_size=True の時のみ有効。
+            True の場合、画素値の代わりに各チャンネルの画素位置を表す bool マスクを返す。
+            デフォルトは False。
 
     Returns:
         dict[str, np.ndarray | list[np.ndarray]]:
@@ -102,8 +106,11 @@ def split_channels(
             to_array=False の場合は dict (key: channel(小文字), value: 2D画像)
             to_array=True の場合は ((C, H, W) 配列, チャンネル名リスト) のタプル。
     Raises:
-        ValueError: 未対応のCFA文字列パターンが指定された場合。
+        ValueError: 未対応のCFA文字列パターンが指定された場合、または full_size=False で as_mask=True の場合。
     """
+    if as_mask and not full_size:
+        raise ValueError("as_mask=True は full_size=True の時のみ指定できます。")
+
     if isinstance(cfa, str):
         cfa_str = cfa.lower()
         if cfa_str == "rggb":
@@ -132,8 +139,12 @@ def split_channels(
                 base_key = cfa_pattern_lower[y, x]
                 key_name = f"{base_key}{y}{x}"
 
-                mask_img = np.zeros_like(img)
-                mask_img[y::cfa_h, x::cfa_w] = img[y::cfa_h, x::cfa_w]
+                if as_mask:
+                    mask_img = np.zeros(img.shape, dtype=bool)
+                    mask_img[y::cfa_h, x::cfa_w] = True
+                else:
+                    mask_img = np.zeros_like(img)
+                    mask_img[y::cfa_h, x::cfa_w] = img[y::cfa_h, x::cfa_w]
                 result[key_name] = mask_img
 
     # 2. full_size=True, subpix=False
@@ -146,6 +157,9 @@ def split_channels(
         unique_keys = np.unique(full_cfa)
         for key in unique_keys:
             mask = full_cfa == key
+            if as_mask:
+                result[key] = mask
+                continue
             ch_img = np.zeros_like(img)
             ch_img[mask] = img[mask]
             result[key] = ch_img
